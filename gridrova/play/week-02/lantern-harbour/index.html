@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Lantern Harbour · GridRova</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#112b2a;color:#152d2b;font:17px system-ui,sans-serif}main{max-width:520px;margin:auto;background:#f7f0df;min-height:100vh}header{padding:36px 22px 24px;color:white;background:linear-gradient(#10272155,#102721e8),url('scene.jpg') center/cover}h1{margin:4px 0;font:700 clamp(27px,7vw,42px) Georgia,serif}section{padding:14px 20px 22px}p{margin:4px 0 12px}.board{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;touch-action:none;user-select:none}.cell{font:700 clamp(16px,5vw,26px) system-ui;border:0;border-radius:7px;background:white;color:inherit;aspect-ratio:1;cursor:pointer}.found{background:#a9d3ba}.active{background:#f5cd73}.words{display:flex;flex-wrap:wrap;gap:8px 14px;padding:0;list-style:none;font-weight:650}.done{text-decoration:line-through}a{display:inline-block;background:#155d4d;color:white;padding:12px 18px;border-radius:8px;font-weight:700;text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid #9f561d;outline-offset:2px}#status{min-height:2.6em}#install[hidden]{display:none}
+</style><main><header>GridRova<h1>The Lantern Harbour</h1></header><section><p>Drag along a word, or tap its first and last letters.</p><div class="board" aria-label="Word search"></div><ul class="words" aria-label="Words to find"></ul><p id="status" role="status"></p><a id="install" hidden href="https://play.google.com/store/apps/details?id=com.damianmartincross.gridrova&amp;referrer=utm_source%3Dfacebook%26utm_medium%3Dteaser%26utm_campaign%3Dweek02%26utm_content%3Dlantern-harbour">Get the full game on Google Play</a></section></main>
+<script>
+const puzzle = {"slug": "lantern-harbour", "seed": "fb-week02-lantern-harbour", "words": ["TIDE", "ROPE", "BUOY", "DOCK", "SAIL"], "rows": 7, "cols": 7, "backwards": true, "grid": ["KXLPULE", "CXUOIWD", "OIMAEII", "DWSJPIT", "ECEEOLY", "YKDARSM", "BUOYZYS"], "placed": [{"word": "TIDE", "row": 3, "col": 6, "dr": -1, "dc": 0}, {"word": "ROPE", "row": 5, "col": 4, "dr": -1, "dc": 0}, {"word": "BUOY", "row": 6, "col": 0, "dr": 0, "dc": 1}, {"word": "DOCK", "row": 3, "col": 0, "dr": -1, "dc": 0}, {"word": "SAIL", "row": 3, "col": 2, "dr": -1, "dc": 1}], "checks": {"each_word_exactly_once": true, "banned_words_absent": true, "attempts": 1}};
+const board = document.querySelector('.board');
+const status = document.querySelector('#status');
+const cells = [], labels = new Map(), found = new Set();
+let anchor = null, drag = null, moved = false;
+for (const [row, letters] of puzzle.grid.entries()) {
+  for (const [col, letter] of [...letters].entries()) {
+    const cell = document.createElement('button');
+    cell.className = 'cell';
+    cell.dataset.index = cells.length;
+    cell.textContent = letter;
+    cell.setAttribute('aria-label', `${letter}, row ${row+1}, column ${col+1}`);
+    cells.push(cell);
+    board.append(cell);
+  }
+}
+for (const word of puzzle.words) {
+  const label = document.createElement('li');
+  label.textContent = word;
+  labels.set(word, label);
+  document.querySelector('.words').append(label);
+}
+function line(a,b) {
+  const row = Math.floor(a/7), col = a%7;
+  const dy = Math.floor(b/7)-row, dx = b%7-col;
+  if (dx && dy && Math.abs(dx)!==Math.abs(dy)) return [];
+  return Array.from({length:Math.max(Math.abs(dx),Math.abs(dy))+1},
+    (_,i)=>(row+i*Math.sign(dy))*7+col+i*Math.sign(dx));
+}
+function show(path, message='') {
+  document.querySelector('#install').hidden = found.size !== puzzle.words.length;
+  cells.forEach((cell,i)=>cell.classList.toggle('active',path.includes(i)));
+  status.textContent = message || (found.size===puzzle.words.length
+    ? 'Puzzle complete! The full GridRova journey has 300 levels.'
+    : `${found.size} of ${puzzle.words.length} words found`);
+}
+function submit(a,b) {
+  const path = line(a,b);
+  const letters = path.map(i=>cells[i].textContent).join('');
+  const word = [letters,[...letters].reverse().join('')].find(w=>labels.has(w));
+  if (word && !found.has(word)) {
+    found.add(word);
+    labels.get(word).classList.add('done');
+    labels.get(word).setAttribute('aria-label',word+' found');
+    path.forEach(i=>cells[i].classList.add('found'));
+  }
+  anchor = null;
+  show([],word || found.size===puzzle.words.length ? '' : 'Try another line.');
+}
+function tap(i) {
+  if (anchor===null) { anchor=i;show([i]); }
+  else submit(anchor,i);
+}
+function hit(e) {
+  const cell = document.elementFromPoint(e.clientX,e.clientY)?.closest('.cell');
+  return cell && board.contains(cell) ? Number(cell.dataset.index) : null;
+}
+board.addEventListener('pointerdown',e=>{
+  const i=hit(e);
+  if (!e.isPrimary || e.button!==0 || i===null) return;
+  drag=i;moved=false;
+  board.setPointerCapture(e.pointerId);
+});
+board.addEventListener('pointermove',e=>{
+  if (!e.isPrimary || drag===null) return;
+  const i=hit(e);
+  if (i!==null && (moved || i!==drag)) { moved=true;show(line(drag,i)); }
+});
+board.addEventListener('pointerup',e=>{
+  if (!e.isPrimary || drag===null) return;
+  const i=hit(e);
+  if (i!==null && (moved || i!==drag)) submit(drag,i);
+  else if (i!==null) tap(i);
+  else show(anchor===null ? [] : [anchor]);
+  drag=null;
+});
+board.addEventListener('pointercancel',e=>{if(e.isPrimary){drag=null;show(anchor===null?[]:[anchor]);}});
+board.addEventListener('click',e=>{if(e.detail===0 && e.target.matches('.cell')) tap(Number(e.target.dataset.index));});
+show([]);
+</script>
